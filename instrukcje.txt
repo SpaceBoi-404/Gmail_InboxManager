@@ -1,0 +1,12 @@
+Jak podłączyć bazę:
+
+1. Skopiuj plik .env.example jako .env, ustawiając własne wartości.
+2. Uruchom bazę poleceniem "docker compose up -d".
+3. Dodaj connection string w User Secrets projektu Gmail_InboxManager.API (podmień na wartości z pliku .env):
+Eksplorator rozwiązań -> PPM na Gmail_InboxManager.API -> Zarządzaj kluczami tajnymi użytkownika -> wklej i podmień wartości:
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Host=localhost;Port=5432;Database=<POSTGRES_DB>;Username=<POSTGRES_USER>;Password=<POSTGRES_PASSWORD>"
+  }
+}
+5. W Package Manager Console wykonaj: Update-Database -Project Gmail_InboxManager.Infrastructure -StartupProject Gmail_InboxManager.API -Context AppDbContext

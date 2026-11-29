@@ -7,12 +7,12 @@ public static class GmailEndpoints
     public static IEndpointRouteBuilder MapGmailEndpoints(
         this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/login", (IGmailService gmailService) =>
-            Results.Redirect(gmailService.CreateAuthorizationUrl()));
+        endpoints.MapGet("/login", (IGmailAccountConnectionService accountConnectionService) =>
+            Results.Redirect(accountConnectionService.CreateAuthorizationUrl()));
 
         endpoints.MapGet("/callback", async (
             string? code,
-            IGmailService gmailService,
+            IGmailAccountConnectionService accountConnectionService,
             CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(code))
@@ -20,16 +20,24 @@ public static class GmailEndpoints
                 return Results.BadRequest("Brak kodu autoryzacyjnego.");
             }
 
-            await gmailService.CompleteAuthorizationAsync(code, cancellationToken);
-            return Results.Ok(
-                "Zalogowano pomyślnie! Zamknij tę kartę i wejdź na /api/test-gmail");
+            var account = await accountConnectionService.CompleteAuthorizationAsync(
+                code,
+                cancellationToken);
+
+            return Results.Ok(new
+            {
+                accountId = account.AccountId,
+                gmailAddress = account.GmailAddress,
+                message = "Gmail account connected."
+            });
         });
 
         endpoints.MapGet("/api/test-gmail", async (
             IGmailService gmailService,
+            IGmailAccountConnectionService accountConnectionService,
             CancellationToken cancellationToken) =>
         {
-            if (!await gmailService.IsAuthorizedAsync())
+            if (!await accountConnectionService.IsAuthorizedAsync(cancellationToken))
             {
                 return Results.Redirect("/login");
             }
