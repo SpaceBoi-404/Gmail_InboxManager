@@ -13,7 +13,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export async function fetchLatestMessage(): Promise<LatestMessageResult> {
-  const response = await fetch(`${API_BASE_URL}/api/test-gmail`);
+  const response = await fetch(`${API_BASE_URL}/api/test-gmail`, {
+    credentials: "include"
+  });
 
   if (response.status === 401) {
     return { authorized: false, gmailAddress: null, message: null };
@@ -50,7 +52,13 @@ export function connectGmail(): void {
 }
 
 export async function disconnectGmail(): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/api/logout`, { method: "POST" });
+  const response = await fetch(`${API_BASE_URL}/api/logout`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "X-Requested-With": "XMLHttpRequest"
+    }
+  });
 
   if (!response.ok) {
     throw new Error(`Nie udało się wylogować z Gmail (${response.status}).`);

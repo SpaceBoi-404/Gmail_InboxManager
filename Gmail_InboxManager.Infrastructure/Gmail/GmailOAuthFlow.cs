@@ -9,8 +9,6 @@ namespace Gmail_InboxManager.Infrastructure.Gmail;
 
 public sealed class GmailOAuthFlow
 {
-    internal const string UserId = "user";
-
     public GoogleAuthorizationCodeFlow Flow { get; }
     public string RedirectUri { get; }
 

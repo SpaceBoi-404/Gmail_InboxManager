@@ -24,12 +24,14 @@ public sealed class GmailService : IGmailService
     }
 
     public async Task<GmailMessage?> GetLatestMessageAsync(
+        Guid accountId,
         CancellationToken cancellationToken = default)
     {
-        var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(GmailOAuthFlow.UserId)
+        var tokenStoreKey = accountId.ToString("N");
+        var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(tokenStoreKey)
             ?? throw new InvalidOperationException("Użytkownik nie jest autoryzowany.");
 
-        var service = CreateGmailClient(token);
+        var service = CreateGmailClient(tokenStoreKey, token);
         var listRequest = service.Users.Messages.List("me");
         listRequest.MaxResults = 1;
 
@@ -41,8 +43,7 @@ public sealed class GmailService : IGmailService
         }
 
         var messageRequest = service.Users.Messages.Get("me", messageId);
-        messageRequest.Format = UsersResource.MessagesResource.GetRequest.FormatEnum.Full;
-
+        messageRequest.Format
         var message = await messageRequest.ExecuteAsync(cancellationToken);
         var subject = GetHeaderValue(message, "Subject") ?? "(Brak tematu)";
         var body = DecodeBody(message);
@@ -50,11 +51,13 @@ public sealed class GmailService : IGmailService
         return new GmailMessage(messageId, subject, body);
     }
 
-    private Google.Apis.Gmail.v1.GmailService CreateGmailClient(TokenResponse token)
+    private Google.Apis.Gmail.v1.GmailService CreateGmailClient(
+        string tokenStoreKey,
+        TokenResponse token)
     {
         var credential = new UserCredential(
             _oauth.Flow,
-            GmailOAuthFlow.UserId,
+            tokenStoreKey,
             token);
 
         return new Google.Apis.Gmail.v1.GmailService(new BaseClientService.Initializer
