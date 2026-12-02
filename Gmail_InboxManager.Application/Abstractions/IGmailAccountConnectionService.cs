@@ -8,5 +8,9 @@ public interface IGmailAccountConnectionService
 
     Task<bool> IsAuthorizedAsync(CancellationToken cancellationToken = default);
 
+    Task<GmailAccountConnectionResult?> GetConnectedAccountAsync(CancellationToken cancellationToken = default);
+
+    Task DisconnectAsync();
+
     Task<GmailAccountConnectionResult> CompleteAuthorizationAsync(string code, CancellationToken cancellationToken = default);
 }

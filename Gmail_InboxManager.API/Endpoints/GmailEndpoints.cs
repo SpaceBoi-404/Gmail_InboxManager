@@ -1,4 +1,6 @@
 using Gmail_InboxManager.Application.Abstractions;
+using Google.Apis.Auth.OAuth2.Responses;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace Gmail_InboxManager.API.Endpoints;
 
@@ -10,26 +12,46 @@ public static class GmailEndpoints
         endpoints.MapGet("/login", (IGmailAccountConnectionService accountConnectionService) =>
             Results.Redirect(accountConnectionService.CreateAuthorizationUrl()));
 
+        endpoints.MapPost("/api/logout", async (
+            IGmailAccountConnectionService accountConnectionService) =>
+        {
+            await accountConnectionService.DisconnectAsync();
+            return Results.NoContent();
+        });
+
         endpoints.MapGet("/callback", async (
             string? code,
+            string? error,
             IGmailAccountConnectionService accountConnectionService,
+            IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
-            if (string.IsNullOrWhiteSpace(code))
+            if (!string.IsNullOrWhiteSpace(error))
             {
-                return Results.BadRequest("Brak kodu autoryzacyjnego.");
+                var reason = error == "access_denied"
+                    ? "access_denied"
+                    : "authorization_failed";
+
+                return RedirectToFrontend(configuration, "error", reason);
             }
 
-            var account = await accountConnectionService.CompleteAuthorizationAsync(
-                code,
-                cancellationToken);
-
-            return Results.Ok(new
+            if (string.IsNullOrWhiteSpace(code))
             {
-                accountId = account.AccountId,
-                gmailAddress = account.GmailAddress,
-                message = "Gmail account connected."
-            });
+                return RedirectToFrontend(configuration, "error", "authorization_failed");
+            }
+
+            try
+            {
+                await accountConnectionService.CompleteAuthorizationAsync(
+                    code,
+                    cancellationToken);
+
+                return RedirectToFrontend(configuration, "success");
+            }
+            catch (TokenResponseException)
+            {
+                return RedirectToFrontend(configuration, "error", "authorization_failed");
+            }
         });
 
         endpoints.MapGet("/api/test-gmail", async (
@@ -37,26 +59,43 @@ public static class GmailEndpoints
             IGmailAccountConnectionService accountConnectionService,
             CancellationToken cancellationToken) =>
         {
-            if (!await accountConnectionService.IsAuthorizedAsync(cancellationToken))
+            var account = await accountConnectionService.GetConnectedAccountAsync(cancellationToken);
+            if (account is null)
             {
                 return Results.Redirect("/login");
             }
 
             var message = await gmailService.GetLatestMessageAsync(cancellationToken);
-            if (message is null)
-            {
-                return Results.Ok("Brak wiadomości.");
-            }
-
             return Results.Ok(new
             {
                 status = "Sukces!",
-                id = message.Id,
-                temat = message.Subject,
-                tresc = message.Body
+                gmailAddress = account.GmailAddress,
+                id = message?.Id,
+                temat = message?.Subject,
+                tresc = message?.Body
             });
         });
 
         return endpoints;
+    }
+
+    private static IResult RedirectToFrontend(
+        IConfiguration configuration,
+        string status,
+        string? reason = null)
+    {
+        var frontendRedirectUri = configuration["Frontend:RedirectUri"]
+            ?? throw new InvalidOperationException("Konfiguracja Frontend:RedirectUri jest wymagana.");
+        var query = new Dictionary<string, string?>
+        {
+            ["oauth"] = status
+        };
+
+        if (reason is not null)
+        {
+            query["reason"] = reason;
+        }
+
+        return Results.Redirect(QueryHelpers.AddQueryString(frontendRedirectUri, query));
     }
 }
