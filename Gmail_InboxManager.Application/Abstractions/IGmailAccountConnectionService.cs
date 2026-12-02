@@ -4,13 +4,16 @@ namespace Gmail_InboxManager.Application.Abstractions;
 
 public interface IGmailAccountConnectionService
 {
-    string CreateAuthorizationUrl();
+    string CreateAuthorizationUrl(string state);
 
-    Task<bool> IsAuthorizedAsync(CancellationToken cancellationToken = default);
+    Task<GmailAccountConnectionResult?> GetConnectedAccountAsync(
+        Guid accountId,
+        CancellationToken cancellationToken = default);
 
-    Task<GmailAccountConnectionResult?> GetConnectedAccountAsync(CancellationToken cancellationToken = default);
+    Task DisconnectAsync(Guid accountId);
 
-    Task DisconnectAsync();
-
-    Task<GmailAccountConnectionResult> CompleteAuthorizationAsync(string code, CancellationToken cancellationToken = default);
+    Task<GmailAccountConnectionResult> CompleteAuthorizationAsync(
+        string code,
+        string state,
+        CancellationToken cancellationToken = default);
 }

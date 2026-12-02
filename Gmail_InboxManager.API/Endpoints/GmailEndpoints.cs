@@ -1,31 +1,78 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
 using Gmail_InboxManager.Application.Abstractions;
 using Google.Apis.Auth.OAuth2.Responses;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace Gmail_InboxManager.API.Endpoints;
 
 public static class GmailEndpoints
 {
+    private const string OAuthStateCookieName = "__Host-GmailInboxManager.OAuthState";
+
     public static IEndpointRouteBuilder MapGmailEndpoints(
         this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/login", (IGmailAccountConnectionService accountConnectionService) =>
-            Results.Redirect(accountConnectionService.CreateAuthorizationUrl()));
-
-        endpoints.MapPost("/api/logout", async (
+        endpoints.MapGet("/login", async (
+            HttpContext context,
             IGmailAccountConnectionService accountConnectionService) =>
         {
-            await accountConnectionService.DisconnectAsync();
-            return Results.NoContent();
+            await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+
+            var state = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+            context.Response.Cookies.Append(
+                OAuthStateCookieName,
+                state,
+                new CookieOptions
+                {
+                    HttpOnly = true,
+                    Secure = true,
+                    SameSite = SameSiteMode.Lax,
+                    Path = "/",
+                    MaxAge = TimeSpan.FromMinutes(10)
+                });
+
+            return Results.Redirect(accountConnectionService.CreateAuthorizationUrl(state));
         });
+
+        endpoints.MapPost("/api/logout", async (
+            HttpContext context,
+            IGmailAccountConnectionService accountConnectionService) =>
+        {
+            if (!string.Equals(
+                context.Request.Headers["X-Requested-With"],
+                "XMLHttpRequest",
+                StringComparison.Ordinal))
+            {
+                return Results.Forbid();
+            }
+
+            if (!TryGetAccountId(context.User, out var accountId))
+            {
+                return Results.Unauthorized();
+            }
+
+            await accountConnectionService.DisconnectAsync(accountId);
+            await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return Results.NoContent();
+        }).RequireAuthorization();
 
         endpoints.MapGet("/callback", async (
             string? code,
             string? error,
+            string? state,
+            HttpContext context,
             IGmailAccountConnectionService accountConnectionService,
             IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
+            if (!ValidateAndClearOAuthState(context, state))
+            {
+                return RedirectToFrontend(configuration, "error", "invalid_state");
+            }
+
             if (!string.IsNullOrWhiteSpace(error))
             {
                 var reason = error == "access_denied"
@@ -42,30 +89,55 @@ public static class GmailEndpoints
 
             try
             {
-                await accountConnectionService.CompleteAuthorizationAsync(
+                var account = await accountConnectionService.CompleteAuthorizationAsync(
                     code,
+                    state!,
                     cancellationToken);
+
+                var claims = new[]
+                {
+                    new Claim(ClaimTypes.NameIdentifier, account.AccountId.ToString("D")),
+                    new Claim(ClaimTypes.Name, account.GmailAddress),
+                    new Claim(ClaimTypes.Email, account.GmailAddress)
+                };
+                var identity = new ClaimsIdentity(
+                    claims,
+                    CookieAuthenticationDefaults.AuthenticationScheme);
+                await context.SignInAsync(
+                    CookieAuthenticationDefaults.AuthenticationScheme,
+                    new ClaimsPrincipal(identity));
 
                 return RedirectToFrontend(configuration, "success");
             }
-            catch (TokenResponseException)
+            catch (Exception exception) when (
+                exception is TokenResponseException or HttpRequestException)
             {
                 return RedirectToFrontend(configuration, "error", "authorization_failed");
             }
         });
 
         endpoints.MapGet("/api/test-gmail", async (
+            HttpContext context,
             IGmailService gmailService,
             IGmailAccountConnectionService accountConnectionService,
             CancellationToken cancellationToken) =>
         {
-            var account = await accountConnectionService.GetConnectedAccountAsync(cancellationToken);
-            if (account is null)
+            if (!TryGetAccountId(context.User, out var accountId))
             {
-                return Results.Redirect("/login");
+                return Results.Unauthorized();
             }
 
-            var message = await gmailService.GetLatestMessageAsync(cancellationToken);
+            var account = await accountConnectionService.GetConnectedAccountAsync(
+                accountId,
+                cancellationToken);
+            if (account is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var message = await gmailService.GetLatestMessageAsync(
+                account.AccountId,
+                cancellationToken);
             return Results.Ok(new
             {
                 status = "Sukces!",
@@ -74,9 +146,39 @@ public static class GmailEndpoints
                 temat = message?.Subject,
                 tresc = message?.Body
             });
-        });
+        }).RequireAuthorization();
 
         return endpoints;
+    }
+
+    private static bool ValidateAndClearOAuthState(HttpContext context, string? state)
+    {
+        var cookieExists = context.Request.Cookies.TryGetValue(
+            OAuthStateCookieName,
+            out var expectedState);
+        context.Response.Cookies.Delete(
+            OAuthStateCookieName,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Lax,
+                Path = "/"
+            });
+
+        if (!cookieExists || string.IsNullOrWhiteSpace(state) || expectedState is null)
+        {
+            return false;
+        }
+
+        return CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(expectedState),
+            System.Text.Encoding.UTF8.GetBytes(state));
+    }
+
+    private static bool TryGetAccountId(ClaimsPrincipal user, out Guid accountId)
+    {
+        return Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out accountId);
     }
 
     private static IResult RedirectToFrontend(
