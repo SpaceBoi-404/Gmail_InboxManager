@@ -1,4 +1,5 @@
 using System.Text;
+using System.Globalization;
 using Gmail_InboxManager.Application.Abstractions;
 using Gmail_InboxManager.Application.Models;
 using Gmail_InboxManager.Infrastructure.Configuration;
@@ -49,6 +50,79 @@ public sealed class GmailService : IGmailService
 
         return new GmailMessage(messageId, subject, body);
     }
+
+    public async Task<GmailHistoryBatch> GetChangesSinceAsync(string startHistoryId, CancellationToken cancellationToken = default)
+    {
+        // Dokumentacja: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.history/list?hl=pl
+
+        if (!ulong.TryParse(startHistoryId, NumberStyles.None, 
+            CultureInfo.InvariantCulture, out var parsedHistoryId))
+        {
+            throw new ArgumentException("Nieprawidłowy startHistoryId", nameof(startHistoryId));
+        }
+
+        var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(GmailOAuthFlow.UserId)
+            ?? throw new InvalidOperationException("Użytkownik nie jest autoryzowany.");
+
+        var client = CreateGmailClient(token);
+
+        var historyRequest = client.Users.History.List("me");
+        historyRequest.StartHistoryId = parsedHistoryId;
+
+        var changes = new List<GmailMessageChange>();
+        void AddChange(string? messageId, GmailMessageChangeType type, IEnumerable<string>? labelIds = null)
+        {
+            if (string.IsNullOrWhiteSpace(messageId))
+                throw new InvalidOperationException("Gmail history change is missing a message ID.");
+
+            changes.Add(new GmailMessageChange(
+                messageId, type, labelIds?.ToArray() ?? Array.Empty<string>()));
+        }
+
+        var latestHistoryId = parsedHistoryId;
+        string? nextPageToken = null;
+        do
+        {
+            historyRequest.PageToken = nextPageToken;
+            var response = await historyRequest.ExecuteAsync(cancellationToken);
+
+            if (response.History is not null)
+            {
+                foreach (History history in response.History)
+                {
+                    if (history.MessagesAdded is not null)
+                    {
+                        foreach (var item in history.MessagesAdded)
+                            AddChange(item.Message?.Id, GmailMessageChangeType.Added);
+                    }
+                    if (history.MessagesDeleted is not null)
+                    {
+                        foreach (var item in history.MessagesDeleted)
+                            AddChange(item.Message?.Id, GmailMessageChangeType.Deleted);
+                    }
+                    if (history.LabelsAdded is not null)
+                    {
+                        foreach (var item in history.LabelsAdded)
+                            AddChange(item.Message?.Id, GmailMessageChangeType.LabelsAdded, item.LabelIds);
+                    }
+                    if (history.LabelsRemoved is not null)
+                    {
+                        foreach (var item in history.LabelsRemoved)
+                            AddChange(item.Message?.Id, GmailMessageChangeType.LabelsRemoved, item.LabelIds);
+                    }
+                }
+            }
+
+            if (response.HistoryId.HasValue)
+                latestHistoryId = response.HistoryId.Value;
+
+            nextPageToken = response.NextPageToken;
+        }
+        while (nextPageToken is not null);
+
+        return new GmailHistoryBatch(latestHistoryId.ToString(CultureInfo.InvariantCulture), changes);
+    }
+
 
     private Google.Apis.Gmail.v1.GmailService CreateGmailClient(TokenResponse token)
     {
