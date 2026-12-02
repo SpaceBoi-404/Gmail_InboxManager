@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { fetchLatestMessage } from "../api/gmailApi";
+import { disconnectGmail, fetchLatestMessage } from "../api/gmailApi";
 import type { GmailMessage } from "../models/GmailMessage";
 
 export function useGmailInbox() {
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [gmailAddress, setGmailAddress] = useState<string | null>(null);
   const [message, setMessage] = useState<GmailMessage | null>(null);
   const [error, setError] = useState("");
 
@@ -14,6 +16,7 @@ export function useGmailInbox() {
     try {
       const result = await fetchLatestMessage();
       setAuthorized(result.authorized);
+      setGmailAddress(result.gmailAddress);
       setMessage(result.message);
     } catch (requestError: unknown) {
       setError(
@@ -35,9 +38,38 @@ export function useGmailInbox() {
     }
   }
 
+  async function logout() {
+    setDisconnecting(true);
+    setError("");
+
+    try {
+      await disconnectGmail();
+      setAuthorized(false);
+      setGmailAddress(null);
+      setMessage(null);
+    } catch (requestError: unknown) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Wystąpił nieznany błąd podczas wylogowywania z Gmail."
+      );
+    } finally {
+      setDisconnecting(false);
+    }
+  }
+
   useEffect(() => {
     void checkStatus();
   }, []);
 
-  return { authorized, loading, message, error, loadLatestMessage };
+  return {
+    authorized,
+    loading,
+    disconnecting,
+    gmailAddress,
+    message,
+    error,
+    loadLatestMessage,
+    logout
+  };
 }

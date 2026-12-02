@@ -5,14 +5,26 @@ import DashboardLayout from "../layouts/DashboardLayout";
 import { useGmailInbox } from "../services/useGmailInbox";
 
 export default function DashboardPage() {
-  const { authorized, loading, message, error, loadLatestMessage } = useGmailInbox();
+  const {
+    authorized,
+    loading,
+    disconnecting,
+    gmailAddress,
+    message,
+    error,
+    loadLatestMessage,
+    logout
+  } = useGmailInbox();
 
   return (
     <DashboardLayout
       authorized={authorized}
       loading={loading}
+      disconnecting={disconnecting}
+      gmailAddress={gmailAddress}
       error={error}
       onRefresh={loadLatestMessage}
+      onLogout={logout}
     >
       <SummaryCards hasMessage={Boolean(message?.id)} authorized={authorized} />
       <section className="content-grid">

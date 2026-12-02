@@ -4,6 +4,7 @@ const API_BASE_URL = "https://localhost:7202";
 
 export type LatestMessageResult = {
   authorized: boolean;
+  gmailAddress: string | null;
   message: GmailMessage | null;
 };
 
@@ -15,7 +16,7 @@ export async function fetchLatestMessage(): Promise<LatestMessageResult> {
   const response = await fetch(`${API_BASE_URL}/api/test-gmail`);
 
   if (response.status === 401) {
-    return { authorized: false, message: null };
+    return { authorized: false, gmailAddress: null, message: null };
   }
 
   if (!response.ok) {
@@ -24,10 +25,14 @@ export async function fetchLatestMessage(): Promise<LatestMessageResult> {
 
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) {
-    return { authorized: false, message: null };
+    return { authorized: false, gmailAddress: null, message: null };
   }
 
   const payload: unknown = await response.json();
+  const gmailAddress =
+    isRecord(payload) && typeof payload.gmailAddress === "string"
+      ? payload.gmailAddress
+      : null;
   const message =
     isRecord(payload) && typeof payload.id === "string"
       ? {
@@ -37,9 +42,17 @@ export async function fetchLatestMessage(): Promise<LatestMessageResult> {
         }
       : null;
 
-  return { authorized: true, message };
+  return { authorized: true, gmailAddress, message };
 }
 
 export function connectGmail(): void {
   window.location.assign(`${API_BASE_URL}/login`);
+}
+
+export async function disconnectGmail(): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/api/logout`, { method: "POST" });
+
+  if (!response.ok) {
+    throw new Error(`Nie udało się wylogować z Gmail (${response.status}).`);
+  }
 }

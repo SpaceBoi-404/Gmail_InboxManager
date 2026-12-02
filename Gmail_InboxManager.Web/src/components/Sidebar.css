@@ -1,0 +1,192 @@
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 16px;
+  border-right: 1px solid #e3e8ef;
+  background: #fff;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 8px 24px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand-mark {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: white;
+  font-size: 20px;
+  font-weight: 900;
+  background: #2868e8;
+}
+
+.brand strong,
+.brand small {
+  display: block;
+}
+
+.brand strong {
+  margin-bottom: 3px;
+  font-size: 15px;
+}
+
+.brand small {
+  color: #7b899a;
+  font-size: 11px;
+}
+
+.navigation {
+  display: grid;
+  gap: 5px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #64748b;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.nav-item span {
+  width: 18px;
+  text-align: center;
+  font-size: 16px;
+}
+
+.nav-item:hover,
+.nav-item-active {
+  color: #245ec5;
+  background: #edf4ff;
+}
+
+.connection {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: auto;
+  padding: 14px 12px;
+  border: 1px solid #e5eaf1;
+  border-radius: 12px;
+}
+
+.connection strong,
+.connection small {
+  display: block;
+}
+
+.connection-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.connection strong {
+  margin-bottom: 3px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.connection small {
+  color: #8390a0;
+  font-size: 11px;
+}
+
+.connection-online {
+  color: #17663c;
+  background: #f4fbf7;
+}
+
+.connection-offline {
+  color: #806019;
+  background: #fffaf0;
+}
+
+.connection-logout {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #64748b;
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.connection-logout svg {
+  width: 19px;
+  height: 19px;
+}
+
+.connection-logout:hover:not(:disabled) {
+  color: #b42318;
+  border-color: #f3d4d1;
+  background: #fff0f0;
+}
+
+.connection-logout:focus-visible {
+  outline: 2px solid #2868e8;
+  outline-offset: 2px;
+}
+
+.connection-logout:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.status-dot {
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (max-width: 720px) {
+  .sidebar {
+    position: relative;
+    height: auto;
+    padding: 14px;
+  }
+
+  .brand {
+    padding-bottom: 12px;
+  }
+
+  .navigation {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .nav-item {
+    justify-content: center;
+    padding: 8px;
+    font-size: 0;
+  }
+
+  .nav-item span {
+    font-size: 18px;
+  }
+
+  .connection {
+    display: none;
+  }
+}

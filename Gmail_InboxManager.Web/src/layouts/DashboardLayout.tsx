@@ -5,21 +5,33 @@ import Sidebar from "../components/Sidebar";
 type DashboardLayoutProps = {
   authorized: boolean;
   loading: boolean;
+  disconnecting: boolean;
+  gmailAddress: string | null;
   error: string;
   onRefresh: () => void;
+  onLogout: () => void;
   children: ReactNode;
 };
 
 export default function DashboardLayout({
   authorized,
   loading,
+  disconnecting,
+  gmailAddress,
   error,
   onRefresh,
+  onLogout,
   children
 }: DashboardLayoutProps) {
   return (
     <div className="app-shell">
-      <Sidebar authorized={authorized} loading={loading} />
+      <Sidebar
+        authorized={authorized}
+        loading={loading}
+        disconnecting={disconnecting}
+        gmailAddress={gmailAddress}
+        onLogout={onLogout}
+      />
 
       <main className="main-content">
         <header className="topbar">

@@ -5,6 +5,7 @@ using Gmail_InboxManager.Application.Abstractions;
 using Gmail_InboxManager.Application.Models;
 using Gmail_InboxManager.Domain.Entities;
 using Gmail_InboxManager.Infrastructure.Persistence;
+using Google.Apis.Auth.OAuth2;
 using Google.Apis.Auth.OAuth2.Responses;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,13 +36,36 @@ public sealed class GmailAccountConnectionService : IGmailAccountConnectionServi
 
     public async Task<bool> IsAuthorizedAsync(CancellationToken cancellationToken = default)
     {
+        return await GetConnectedAccountAsync(cancellationToken) is not null;
+    }
+
+    public async Task<GmailAccountConnectionResult?> GetConnectedAccountAsync(
+        CancellationToken cancellationToken = default)
+    {
         var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(GmailOAuthFlow.UserId);
         if (token is null)
         {
-            return false;
+            return null;
         }
 
-        return await _dbContext.GmailAccounts.AnyAsync(cancellationToken);
+        var credential = new UserCredential(_oauth.Flow, GmailOAuthFlow.UserId, token);
+        var accessToken = await credential.GetAccessTokenForRequestAsync(
+            cancellationToken: cancellationToken);
+        var googleAccount = await GetGoogleAccountAsync(accessToken, cancellationToken);
+        var account = await _dbContext.GmailAccounts
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.GoogleSubjectId == googleAccount.Subject,
+                cancellationToken);
+
+        return account is null
+            ? null
+            : new GmailAccountConnectionResult(account.Id, googleAccount.Email);
+    }
+
+    public Task DisconnectAsync()
+    {
+        return _oauth.Flow.DataStore.DeleteAsync<TokenResponse>(GmailOAuthFlow.UserId);
     }
 
     public async Task<GmailAccountConnectionResult> CompleteAuthorizationAsync(
