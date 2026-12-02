@@ -13,6 +13,7 @@ public static class GmailEndpoints
         endpoints.MapGet("/callback", async (
             string? code,
             IGmailAccountConnectionService accountConnectionService,
+            IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(code))
@@ -20,16 +21,14 @@ public static class GmailEndpoints
                 return Results.BadRequest("Brak kodu autoryzacyjnego.");
             }
 
-            var account = await accountConnectionService.CompleteAuthorizationAsync(
+            await accountConnectionService.CompleteAuthorizationAsync(
                 code,
                 cancellationToken);
 
-            return Results.Ok(new
-            {
-                accountId = account.AccountId,
-                gmailAddress = account.GmailAddress,
-                message = "Gmail account connected."
-            });
+            var frontendRedirectUri = configuration["Frontend:RedirectUri"]
+                ?? throw new InvalidOperationException("Konfiguracja Frontend:RedirectUri jest wymagana.");
+
+            return Results.Redirect(frontendRedirectUri);
         });
 
         endpoints.MapGet("/api/test-gmail", async (
