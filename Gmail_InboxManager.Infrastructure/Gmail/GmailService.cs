@@ -160,7 +160,66 @@ public sealed class GmailService : IGmailService
         }
         return new GmailMessageMetadataBatch(messages, unavailableMessageIds);
     }
+    public async Task<GmailInitialSnapshot> GetInitialInboxSnapshotAsync(
+        Guid accountId, int maxMessages, int lookbackDays, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxMessages);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(lookbackDays);
 
+        var tokenStoreKey = accountId.ToString("N");
+        var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(tokenStoreKey)
+            ?? throw new InvalidOperationException("Użytkownik nie jest autoryzowany.");
+
+        var service = CreateGmailClient(tokenStoreKey, token);
+        var startHistoryId = await GetStartHistoryIdAsync(service, cancellationToken);
+
+        var request = service.Users.Messages.List("me");
+        request.Q = $"in:inbox newer_than:{lookbackDays}d"; 
+
+        var messages = new List<GmailMessageMetadata>();
+        int scanned = 0;
+        string? nextPageToken = null;
+        while (scanned < maxMessages)
+        {
+            request.MaxResults = Math.Min(100, maxMessages - scanned);
+            request.PageToken = nextPageToken;
+
+            var response = await request.ExecuteAsync(cancellationToken);
+            var ids = response.Messages?
+                .Where(m => !string.IsNullOrWhiteSpace(m.Id))
+                .Select(m => m.Id)
+                .ToArray() ?? Array.Empty<string>();
+
+            scanned += ids.Length;
+
+            foreach (var id in ids)
+            {
+                try
+                {
+                    messages.Add(await GetMessageMetadataAsync(service, id, cancellationToken));
+                }
+                catch (GoogleApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    // The message disappeared after list() returned it; skip it.
+                }
+            }
+            nextPageToken = response.NextPageToken;
+            if (nextPageToken is null) break;
+        }
+        return new GmailInitialSnapshot(startHistoryId, messages);
+    }
+
+    private async Task<string> GetStartHistoryIdAsync(
+        Google.Apis.Gmail.v1.GmailService service,
+        CancellationToken cancellationToken)
+    {
+        var profile = await service.Users.GetProfile("me").ExecuteAsync(cancellationToken);
+
+        if (profile.HistoryId is null)
+            throw new InvalidDataException("Gmail nie zwrócił HistoryId.");
+
+        return profile.HistoryId.Value.ToString(CultureInfo.InvariantCulture);
+    }
     private async Task<GmailMessageMetadata> GetMessageMetadataAsync(
         Google.Apis.Gmail.v1.GmailService service, string messageId, CancellationToken cancellationToken)
     {

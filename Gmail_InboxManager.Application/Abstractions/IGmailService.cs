@@ -9,4 +9,5 @@ public interface IGmailService
     Task<GmailMessageMetadata> GetOneMessageMetadataAsync(Guid accountId, string messageId, CancellationToken cancellationToken = default);
     Task<GmailMessageMetadataBatch> GetMessagesMetadataAsync(
         Guid accountId, IReadOnlyCollection<string> messageIds, CancellationToken cancellationToken = default);
+    Task<GmailInitialSnapshot> GetInitialInboxSnapshotAsync(Guid accountId, int maxMessages, int lookbackDays, CancellationToken cancellationToken = default);
 }
