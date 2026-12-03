@@ -8,8 +8,8 @@ using Google.Apis.Auth.OAuth2.Responses;
 using Google.Apis.Gmail.v1;
 using Google.Apis.Gmail.v1.Data;
 using Google.Apis.Services;
-using Google.Apis.Util.Store;
 using Microsoft.Extensions.Options;
+using Google;
 
 namespace Gmail_InboxManager.Infrastructure.Gmail;
 
@@ -124,7 +124,82 @@ public sealed class GmailService : IGmailService
 
         return new GmailHistoryBatch(latestHistoryId.ToString(CultureInfo.InvariantCulture), changes);
     }
+    public async Task<GmailMessageMetadata> GetOneMessageMetadataAsync(Guid accountId, string messageId, CancellationToken cancellationToken = default)
+    {
+        var tokenStoreKey = accountId.ToString("N");
+        var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(tokenStoreKey)
+            ?? throw new InvalidOperationException("Użytkownik nie jest autoryzowany.");
 
+        var service = CreateGmailClient(tokenStoreKey, token);
+
+        return await GetMessageMetadataAsync(service, messageId, cancellationToken);
+    }
+
+    public async Task<GmailMessageMetadataBatch> GetMessagesMetadataAsync(
+        Guid accountId, IReadOnlyCollection<string> messageIds, CancellationToken cancellationToken = default)
+    {
+        var tokenStoreKey = accountId.ToString("N");
+        var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(tokenStoreKey)
+            ?? throw new InvalidOperationException("Użytkownik nie jest autoryzowany.");
+
+        var service = CreateGmailClient(tokenStoreKey, token);
+
+        var messages = new List<GmailMessageMetadata>();
+        var unavailableMessageIds = new HashSet<string>();
+
+        foreach (var messageId in messageIds)
+        {
+            try
+            {
+                messages.Add(await GetMessageMetadataAsync(service, messageId, cancellationToken));
+            }
+            catch (GoogleApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                unavailableMessageIds.Add(messageId);
+            }
+        }
+        return new GmailMessageMetadataBatch(messages, unavailableMessageIds);
+    }
+
+    private async Task<GmailMessageMetadata> GetMessageMetadataAsync(
+        Google.Apis.Gmail.v1.GmailService service, string messageId, CancellationToken cancellationToken)
+    {
+        var messageRequest = service.Users.Messages.Get("me", messageId);
+        messageRequest.Format = UsersResource.MessagesResource.GetRequest.FormatEnum.Metadata;
+
+        var message = await messageRequest.ExecuteAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(message.Id))
+            throw new InvalidDataException("Gmail zwrócił wiadomość bez ID.");
+
+
+        var fromHeader = GetHeaderValue(message, "From");
+        if (string.IsNullOrWhiteSpace(fromHeader))
+            throw new InvalidDataException("Gmail zwrócił wiadomość bez nagłówka From.");
+
+        string senderAddress;
+        try
+        {
+            senderAddress = new System.Net.Mail.MailAddress(fromHeader)
+                .Address
+                .Trim()
+                .ToLowerInvariant();
+        }
+        catch (FormatException ex)
+        {
+            throw new InvalidDataException($"Gmail zwrócił wiadomość z nieprawidłowym nagłówkiem From.", ex);
+        }
+
+        if (message.InternalDate is not long internalDate)
+        {
+            throw new InvalidDataException("Gmail zwrócił wiadomość bez prawidłowej daty otrzymania.");
+        }
+
+        return new GmailMessageMetadata(
+            message.Id,
+            senderAddress,
+            DateTimeOffset.FromUnixTimeMilliseconds(internalDate),
+            message.LabelIds?.ToArray() ?? Array.Empty<string>());
+    }
 
     private Google.Apis.Gmail.v1.GmailService CreateGmailClient(
         string tokenStoreKey,
