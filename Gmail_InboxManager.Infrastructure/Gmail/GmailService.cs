@@ -52,7 +52,7 @@ public sealed class GmailService : IGmailService
         return new GmailMessage(messageId, subject, body);
     }
 
-    public async Task<GmailHistoryBatch> GetChangesSinceAsync(string startHistoryId, CancellationToken cancellationToken = default)
+    public async Task<GmailHistoryBatch> GetChangesSinceAsync(Guid accountId, string startHistoryId, CancellationToken cancellationToken = default)
     {
         // Dokumentacja: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.history/list?hl=pl
 
@@ -62,10 +62,11 @@ public sealed class GmailService : IGmailService
             throw new ArgumentException("Nieprawidłowy startHistoryId", nameof(startHistoryId));
         }
 
-        var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(GmailOAuthFlow.UserId)
+        var tokenStoreKey = accountId.ToString("N");
+        var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(tokenStoreKey)
             ?? throw new InvalidOperationException("Użytkownik nie jest autoryzowany.");
 
-        var client = CreateGmailClient(token);
+        var client = CreateGmailClient(tokenStoreKey,token);
 
         var historyRequest = client.Users.History.List("me");
         historyRequest.StartHistoryId = parsedHistoryId;
