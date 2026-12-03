@@ -54,6 +54,213 @@ namespace Gmail_InboxManager.Infrastructure.Persistence.Migrations
 
                     b.ToTable("GmailAccounts");
                 });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.MessageClassification", b =>
+                {
+                    b.Property<Guid>("GmailAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GmailMessageId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ClassifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("Confidence")
+                        .HasPrecision(4, 3)
+                        .HasColumnType("numeric(4,3)");
+
+                    b.Property<string>("ReasonCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("ReviewStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("GmailAccountId", "GmailMessageId");
+
+                    b.ToTable("MessageClassifications", t =>
+                        {
+                            t.HasCheckConstraint("CK_MessageClassification_Confidence", "\"Confidence\" >= 0 AND \"Confidence\" <= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.MessageEngagement", b =>
+                {
+                    b.Property<Guid>("GmailAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GmailMessageId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("EvaluateAfterUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("EvaluatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ReadAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SenderAddress")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.HasKey("GmailAccountId", "GmailMessageId");
+
+                    b.ToTable("MessageEngagements");
+                });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.ScheduledCleanup", b =>
+                {
+                    b.Property<Guid>("GmailAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GmailMessageId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExecuteAfterUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ScheduledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.HasKey("GmailAccountId", "GmailMessageId");
+
+                    b.ToTable("ScheduledCleanups");
+                });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.SenderEngagementDaily", b =>
+                {
+                    b.Property<Guid>("GmailAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SenderEmailAddress")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("ReceivedDay")
+                        .HasColumnType("date");
+
+                    b.Property<int>("EvaluatedMessagesCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MessagesIgnoredCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("GmailAccountId", "SenderEmailAddress", "ReceivedDay");
+
+                    b.HasIndex("GmailAccountId", "ReceivedDay");
+
+                    b.ToTable("SenderEngagementDailies", t =>
+                        {
+                            t.HasCheckConstraint("CK_SenderEngagementDaily_Counts", "\"EvaluatedMessagesCount\" >= 0 AND \"MessagesIgnoredCount\" >= 0 AND \"MessagesIgnoredCount\" <= \"EvaluatedMessagesCount\"");
+                        });
+                });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.SenderRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DestinationLabelId")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("GmailAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GmailFilterId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SenderEmailAddress")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GmailAccountId");
+
+                    b.ToTable("SenderRules");
+                });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.MessageClassification", b =>
+                {
+                    b.HasOne("Gmail_InboxManager.Domain.Entities.GmailAccount", "GmailAccount")
+                        .WithMany()
+                        .HasForeignKey("GmailAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GmailAccount");
+                });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.MessageEngagement", b =>
+                {
+                    b.HasOne("Gmail_InboxManager.Domain.Entities.GmailAccount", "GmailAccount")
+                        .WithMany()
+                        .HasForeignKey("GmailAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GmailAccount");
+                });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.ScheduledCleanup", b =>
+                {
+                    b.HasOne("Gmail_InboxManager.Domain.Entities.GmailAccount", "GmailAccount")
+                        .WithMany()
+                        .HasForeignKey("GmailAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GmailAccount");
+                });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.SenderEngagementDaily", b =>
+                {
+                    b.HasOne("Gmail_InboxManager.Domain.Entities.GmailAccount", "GmailAccount")
+                        .WithMany()
+                        .HasForeignKey("GmailAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GmailAccount");
+                });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.SenderRule", b =>
+                {
+                    b.HasOne("Gmail_InboxManager.Domain.Entities.GmailAccount", "GmailAccount")
+                        .WithMany()
+                        .HasForeignKey("GmailAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GmailAccount");
+                });
 #pragma warning restore 612, 618
         }
     }

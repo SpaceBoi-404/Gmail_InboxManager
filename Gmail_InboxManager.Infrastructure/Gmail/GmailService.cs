@@ -43,7 +43,7 @@ public sealed class GmailService : IGmailService
         }
 
         var messageRequest = service.Users.Messages.Get("me", messageId);
-        messageRequest.Format
+        messageRequest.Format = UsersResource.MessagesResource.GetRequest.FormatEnum.Full;
         var message = await messageRequest.ExecuteAsync(cancellationToken);
         var subject = GetHeaderValue(message, "Subject") ?? "(Brak tematu)";
         var body = DecodeBody(message);
