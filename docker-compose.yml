@@ -10,5 +10,16 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql
+
+  spam-classifier:
+    build:
+      context: ./SpamClassifier
+    ports:
+      - "8000:8000"
+    volumes:
+      - hf_model_cache:/app/hf_cache
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  hf_model_cache:
