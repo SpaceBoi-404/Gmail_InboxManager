@@ -13,6 +13,10 @@ public interface IInboxSyncRepository
         IReadOnlyCollection<string> messageIds,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<MessageEngagement>> GetMessageEngagementsAsync(
+        Guid accountId,
+        CancellationToken cancellationToken = default);
+
     Task CommitSyncAsync(
         Guid accountId,
         string? expectedHistoryId,

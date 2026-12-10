@@ -40,6 +40,15 @@ public sealed class InboxSyncRepository : IInboxSyncRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<MessageEngagement>> GetMessageEngagementsAsync(
+    Guid accountId,
+    CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.MessageEngagements
+            .AsNoTracking()
+            .Where(message =>message.GmailAccountId == accountId).ToListAsync(cancellationToken);
+    }
+
     public async Task CommitSyncAsync(
         Guid accountId,
         string? expectedHistoryId,
@@ -83,7 +92,7 @@ public sealed class InboxSyncRepository : IInboxSyncRepository
         if (updatedAccounts != 1)
         {
             throw new InvalidOperationException(
-                "Konto nie zostało znalezione lub jego wskaźnik historii zmienił się podczas synchronizacji.");
+                "Konto nie zostało znalezione, lub jego wskaźnik historii zmienił się podczas synchronizacji.");
         }
 
         var messageIds = messageEngagements
