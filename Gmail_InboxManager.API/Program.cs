@@ -1,10 +1,14 @@
 using Gmail_InboxManager.API.Endpoints;
+using Gmail_InboxManager.Application.Abstractions;
+using Gmail_InboxManager.Application.Services;
 using Gmail_InboxManager.Infrastructure;
 using Microsoft.AspNetCore.Authentication.Cookies;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddInfrastructure(builder.Configuration);
+
+builder.Services.AddScoped<IInboxSyncService, InboxSyncService>();
 
 builder.Services
     .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -44,5 +48,10 @@ app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapGmailEndpoints();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapInboxSyncTestEndpoint();
+}
 
 app.Run();

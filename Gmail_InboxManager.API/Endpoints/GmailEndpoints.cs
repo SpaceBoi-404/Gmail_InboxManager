@@ -151,6 +151,59 @@ public static class GmailEndpoints
         return endpoints;
     }
 
+    public static IEndpointRouteBuilder MapInboxSyncTestEndpoint(
+        this IEndpointRouteBuilder endpoints)
+    {
+        //fetch("https://<api-host>/api/dev/inbox-sync/initialize?maxMessages=100&lookbackDays=30", {
+        //method: "POST",
+        //    credentials: "include",
+        //    headers: { "X-Requested-With": "XMLHttpRequest" }
+        //}).then(r => r.text()).then(console.log);
+
+        endpoints.MapPost("/api/dev/inbox-sync/initialize", async (
+            HttpContext context,
+            IInboxSyncService inboxSyncService,
+            int? maxMessages,
+            int? lookbackDays,
+            CancellationToken cancellationToken) =>
+        {
+            if (!string.Equals(
+                context.Request.Headers["X-Requested-With"],
+                "XMLHttpRequest",
+                StringComparison.Ordinal))
+            {
+                return Results.Forbid();
+            }
+
+            if (!TryGetAccountId(context.User, out var accountId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var messageLimit = maxMessages ?? 100;
+            var daysToLookBack = lookbackDays ?? 30;
+            if (messageLimit <= 0 || daysToLookBack <= 0)
+            {
+                return Results.BadRequest("maxMessages and lookbackDays must be greater than zero.");
+            }
+
+            await inboxSyncService.InitializeAsync(
+                accountId,
+                messageLimit,
+                daysToLookBack,
+                cancellationToken);
+
+            return Results.Ok(new
+            {
+                status = "initialized",
+                maxMessages = messageLimit,
+                lookbackDays = daysToLookBack
+            });
+        }).RequireAuthorization();
+
+        return endpoints;
+    }
+
     private static bool ValidateAndClearOAuthState(HttpContext context, string? state)
     {
         var cookieExists = context.Request.Cookies.TryGetValue(

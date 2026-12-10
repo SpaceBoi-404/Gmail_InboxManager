@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddSingleton<GmailOAuthFlow>();
         services.AddSingleton<IGmailService, GmailService>();
         services.AddScoped<IGmailAccountConnectionService, GmailAccountConnectionService>();
+        services.AddScoped<IInboxSyncRepository, InboxSyncRepository>();
 
         return services;
     }
