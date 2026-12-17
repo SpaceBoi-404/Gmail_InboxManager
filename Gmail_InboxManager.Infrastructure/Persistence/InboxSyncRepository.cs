@@ -35,8 +35,9 @@ public sealed class InboxSyncRepository : IInboxSyncRepository
         return await _dbContext.MessageEngagements
             .AsNoTracking()
             .Where(message =>
-                message.GmailAccountId == accountId &&
-                messageIds.Contains(message.GmailMessageId))
+                message.TrackedGmailMessage.GmailAccountId == accountId &&
+                messageIds.Contains(message.TrackedGmailMessage.GmailMessageId))
+            .Include(message => message.TrackedGmailMessage)
             .ToListAsync(cancellationToken);
     }
 
@@ -46,7 +47,9 @@ public sealed class InboxSyncRepository : IInboxSyncRepository
     {
         return await _dbContext.MessageEngagements
             .AsNoTracking()
-            .Where(message =>message.GmailAccountId == accountId).ToListAsync(cancellationToken);
+            .Where(message => message.TrackedGmailMessage.GmailAccountId == accountId)
+            .Include(message => message.TrackedGmailMessage)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task CommitSyncAsync(
@@ -60,17 +63,23 @@ public sealed class InboxSyncRepository : IInboxSyncRepository
         ArgumentException.ThrowIfNullOrWhiteSpace(newHistoryId);
         ArgumentNullException.ThrowIfNull(messageEngagements);
 
-        if (messageEngagements.Any(message => message.GmailAccountId != accountId))
+        var incomingRecords = messageEngagements
+            .Select(engagement => (
+                Engagement: engagement,
+                TrackedMessage: engagement.TrackedGmailMessage))
+            .ToArray();
+
+        if (incomingRecords.Any(record => record.TrackedMessage.GmailAccountId != accountId))
         {
             throw new ArgumentException(
                 "Nie wszystkie MessageEngagement należą do zsynchronizowanego konta.",
                 nameof(messageEngagements));
         }
 
-        if (messageEngagements
-            .Select(message => message.GmailMessageId)
+        if (incomingRecords
+            .Select(record => record.TrackedMessage.GmailMessageId)
             .Distinct(StringComparer.Ordinal)
-            .Count() != messageEngagements.Count)
+            .Count() != incomingRecords.Length)
         {
             throw new ArgumentException(
                 "Zsynchronizowana lista MessageEngagement zawiera zduplikowane identyfikatory wiadomości.",
@@ -95,35 +104,57 @@ public sealed class InboxSyncRepository : IInboxSyncRepository
                 "Konto nie zostało znalezione, lub jego wskaźnik historii zmienił się podczas synchronizacji.");
         }
 
-        var messageIds = messageEngagements
-            .Select(message => message.GmailMessageId)
+        var gmailMessageIds = incomingRecords
+            .Select(record => record.TrackedMessage.GmailMessageId)
             .ToArray();
 
-        var existingMessages = messageIds.Length == 0
-            ? new Dictionary<string, MessageEngagement>(StringComparer.Ordinal)
-            : await _dbContext.MessageEngagements
+        var existingTrackedMessages = gmailMessageIds.Length == 0
+            ? new Dictionary<string, TrackedGmailMessage>(StringComparer.Ordinal)
+            : await _dbContext.TrackedGmailMessages
                 .Where(message =>
                     message.GmailAccountId == accountId &&
-                    messageIds.Contains(message.GmailMessageId))
+                    gmailMessageIds.Contains(message.GmailMessageId))
                 .ToDictionaryAsync(
                     message => message.GmailMessageId,
                     StringComparer.Ordinal,
                     cancellationToken);
 
-        foreach (var incoming in messageEngagements)
+        var trackedMessageIds = existingTrackedMessages.Values
+            .Select(message => message.Id)
+            .ToArray();
+        var existingEngagements = trackedMessageIds.Length == 0
+            ? new Dictionary<Guid, MessageEngagement>()
+            : await _dbContext.MessageEngagements
+                .Where(message => trackedMessageIds.Contains(message.TrackedGmailMessageId))
+                .ToDictionaryAsync(
+                    message => message.TrackedGmailMessageId,
+                    cancellationToken);
+
+        foreach (var (incoming, incomingTrackedMessage) in incomingRecords)
         {
-            if (!existingMessages.TryGetValue(incoming.GmailMessageId, out var existing))
+            if (!existingTrackedMessages.TryGetValue(
+                    incomingTrackedMessage.GmailMessageId,
+                    out var existingTrackedMessage))
             {
                 _dbContext.MessageEngagements.Add(incoming);
                 continue;
             }
 
-            existing.SenderAddress = incoming.SenderAddress;
-            existing.ReceivedAtUtc = incoming.ReceivedAtUtc;
-            existing.EvaluateAfterUtc = incoming.EvaluateAfterUtc;
-            existing.ReadAtUtc = incoming.ReadAtUtc;
-            existing.State = incoming.State;
-            existing.EvaluatedAtUtc = incoming.EvaluatedAtUtc;
+            incoming.TrackedGmailMessage = existingTrackedMessage;
+
+            if (!existingEngagements.TryGetValue(
+                    existingTrackedMessage.Id,
+                    out var existingEngagement))
+            {
+                _dbContext.MessageEngagements.Add(incoming);
+                continue;
+            }
+
+            if (existingEngagement.State == MessageEngagementState.Pending)
+            {
+                existingEngagement.State = incoming.State;
+                existingEngagement.EvaluatedAtUtc = incoming.EvaluatedAtUtc;
+            }
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);

@@ -10,6 +10,7 @@ using Google.Apis.Gmail.v1.Data;
 using Google.Apis.Services;
 using Microsoft.Extensions.Options;
 using Google;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
 
 namespace Gmail_InboxManager.Infrastructure.Gmail;
 
@@ -51,6 +52,18 @@ public sealed class GmailService : IGmailService
 
         return new GmailMessage(messageId, subject, body);
     }
+
+    //public async string GetMessageContentAsync(Guid accountId, string messageId, CancellationToken cancellationToken = default)
+    //{
+    //    var tokenStoreKey = accountId.ToString("N");
+    //    var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(tokenStoreKey)
+    //        ?? throw new InvalidOperationException("Użytkownik nie jest autoryzowany.");
+    //    var service = CreateGmailClient(tokenStoreKey, token);
+    //    var messageRequest = service.Users.Messages.Get("me", messageId);
+    //    messageRequest.Format = UsersResource.MessagesResource.GetRequest.FormatEnum.Full;
+    //    var message = await messageRequest.ExecuteAsync(cancellationToken);
+    //    return DecodeBody(message);
+    //}
 
     public async Task<GmailHistoryBatch> GetChangesSinceAsync(Guid accountId, string startHistoryId, CancellationToken cancellationToken = default)
     {

@@ -8,10 +8,11 @@ namespace Gmail_InboxManager.Infrastructure.Persistence
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
         public DbSet<GmailAccount> GmailAccounts => Set<GmailAccount>();
+        public DbSet<TrackedGmailMessage> TrackedGmailMessages => Set<TrackedGmailMessage>();
         public DbSet<MessageEngagement> MessageEngagements => Set<MessageEngagement>();
         public DbSet<MessageClassification> MessageClassifications => Set<MessageClassification>();
+        public DbSet<ClassificationWorkItem> ClassificationWorkItems => Set<ClassificationWorkItem>();
         public DbSet<ScheduledCleanup> ScheduledCleanups => Set<ScheduledCleanup>();
-        public DbSet<SenderEngagementDaily> SenderEngagementDailies => Set<SenderEngagementDaily>();
         public DbSet<SenderRule> SenderRules => Set<SenderRule>();
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -27,24 +28,49 @@ namespace Gmail_InboxManager.Infrastructure.Persistence
                     .HasMaxLength(320)
                     .IsRequired();
             });
-            modelBuilder.Entity<MessageEngagement>(entity =>
+
+            modelBuilder.Entity<TrackedGmailMessage>(entity =>
             {
-                entity.HasKey(m => new { m.GmailAccountId, m.GmailMessageId });
+                entity.HasKey(message => message.Id);
+                entity.HasIndex(message => new { message.GmailAccountId, message.GmailMessageId })
+                    .IsUnique();
+                entity.Property(message => message.GmailMessageId)
+                    .IsRequired();
+                entity.Property(message => message.SenderAddress)
+                    .HasMaxLength(320)
+                    .IsRequired();
                 entity.HasOne(m => m.GmailAccount)
                     .WithMany()
                     .HasForeignKey(m => m.GmailAccountId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
+
+            modelBuilder.Entity<MessageEngagement>(entity =>
+            {
+                entity.HasKey(m => m.TrackedGmailMessageId);
+                entity.HasOne(m => m.TrackedGmailMessage)
+                    .WithOne()
+                    .HasForeignKey<MessageEngagement>(m => m.TrackedGmailMessageId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<ClassificationWorkItem>(entity =>
+            {
+                entity.HasKey(c => c.TrackedGmailMessageId);
+                entity.HasOne(c => c.TrackedGmailMessage)
+                    .WithOne()
+                    .HasForeignKey<ClassificationWorkItem>(c => c.TrackedGmailMessageId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(c => new { c.Status, c.NextAttemptAtUtc });
+            });
             modelBuilder.Entity<MessageClassification>(entity =>
             {
-                entity.HasKey(m => new { m.GmailAccountId, m.GmailMessageId });
-                entity.HasOne(m => m.GmailAccount)
-                    .WithMany()
-                    .HasForeignKey(m => m.GmailAccountId)
+                entity.HasKey(m => m.TrackedGmailMessageId);
+                entity.HasOne(m => m.TrackedGmailMessage)
+                    .WithOne()
+                    .HasForeignKey<MessageClassification>(m => m.TrackedGmailMessageId)
                     .OnDelete(DeleteBehavior.Cascade);
 
                 entity.Property(m => m.Confidence).HasPrecision(4, 3);
-                entity.Property(m => m.ReasonCode).HasMaxLength(64);
 
                 entity.ToTable(table => table.HasCheckConstraint(
                     "CK_MessageClassification_Confidence",
@@ -52,30 +78,17 @@ namespace Gmail_InboxManager.Infrastructure.Persistence
             });
             modelBuilder.Entity<ScheduledCleanup>(entity =>
             {
-                entity.HasKey(s => new { s.GmailAccountId, s.GmailMessageId });
-                entity.HasOne(s => s.GmailAccount)
-                    .WithMany()
-                    .HasForeignKey(s => s.GmailAccountId)
+                entity.HasKey(s => s.TrackedGmailMessageId);
+                entity.HasOne(s => s.TrackedGmailMessage)
+                    .WithOne()
+                    .HasForeignKey<ScheduledCleanup>(s => s.TrackedGmailMessageId)
                     .OnDelete(DeleteBehavior.Cascade);
-            });
-            modelBuilder.Entity<SenderEngagementDaily>(entity =>
-            {
-                entity.HasKey(s => new { s.GmailAccountId, s.SenderEmailAddress, s.ReceivedDay });
-                entity.HasOne(s => s.GmailAccount)
-                    .WithMany()
-                    .HasForeignKey(s => s.GmailAccountId)
-                    .OnDelete(DeleteBehavior.Cascade);
-
-                entity.ToTable(table => table.HasCheckConstraint(
-                    "CK_SenderEngagementDaily_Counts",
-                    "\"EvaluatedMessagesCount\" >= 0 AND " +
-                    "\"MessagesIgnoredCount\" >= 0 AND " +
-                    "\"MessagesIgnoredCount\" <= \"EvaluatedMessagesCount\""));
-
-                entity.HasIndex(s => new { s.GmailAccountId, s.ReceivedDay });
             });
             modelBuilder.Entity<SenderRule>(entity =>
             {
+                entity.Property(rule => rule.SenderEmailAddress)
+                    .HasMaxLength(320)
+                    .IsRequired();
                 entity.HasOne(s => s.GmailAccount)
                     .WithMany()
                     .HasForeignKey(s => s.GmailAccountId)

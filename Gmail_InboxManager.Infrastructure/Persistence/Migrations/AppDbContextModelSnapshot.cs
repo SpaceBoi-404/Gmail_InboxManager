@@ -22,6 +22,33 @@ namespace Gmail_InboxManager.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.ClassificationWorkItem", b =>
+                {
+                    b.Property<Guid>("TrackedGmailMessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("FinishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LastErrorCode")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("NextAttemptAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.HasKey("TrackedGmailMessageId");
+
+                    b.HasIndex("Status", "NextAttemptAtUtc");
+
+                    b.ToTable("ClassificationWorkItems");
+                });
+
             modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.GmailAccount", b =>
                 {
                     b.Property<Guid>("Id")
@@ -57,11 +84,8 @@ namespace Gmail_InboxManager.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.MessageClassification", b =>
                 {
-                    b.Property<Guid>("GmailAccountId")
+                    b.Property<Guid>("TrackedGmailMessageId")
                         .HasColumnType("uuid");
-
-                    b.Property<string>("GmailMessageId")
-                        .HasColumnType("text");
 
                     b.Property<int>("Category")
                         .HasColumnType("integer");
@@ -73,17 +97,13 @@ namespace Gmail_InboxManager.Infrastructure.Persistence.Migrations
                         .HasPrecision(4, 3)
                         .HasColumnType("numeric(4,3)");
 
-                    b.Property<string>("ReasonCode")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
                     b.Property<int>("ReviewStatus")
                         .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("ReviewedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("GmailAccountId", "GmailMessageId");
+                    b.HasKey("TrackedGmailMessageId");
 
                     b.ToTable("MessageClassifications", t =>
                         {
@@ -93,43 +113,24 @@ namespace Gmail_InboxManager.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.MessageEngagement", b =>
                 {
-                    b.Property<Guid>("GmailAccountId")
+                    b.Property<Guid>("TrackedGmailMessageId")
                         .HasColumnType("uuid");
-
-                    b.Property<string>("GmailMessageId")
-                        .HasColumnType("text");
-
-                    b.Property<DateTimeOffset>("EvaluateAfterUtc")
-                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset?>("EvaluatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTimeOffset?>("ReadAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("ReceivedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("SenderAddress")
-                        .IsRequired()
-                        .HasColumnType("text");
-
                     b.Property<int>("State")
                         .HasColumnType("integer");
 
-                    b.HasKey("GmailAccountId", "GmailMessageId");
+                    b.HasKey("TrackedGmailMessageId");
 
                     b.ToTable("MessageEngagements");
                 });
 
             modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.ScheduledCleanup", b =>
                 {
-                    b.Property<Guid>("GmailAccountId")
+                    b.Property<Guid>("TrackedGmailMessageId")
                         .HasColumnType("uuid");
-
-                    b.Property<string>("GmailMessageId")
-                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset?>("CompletedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -143,36 +144,9 @@ namespace Gmail_InboxManager.Infrastructure.Persistence.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
-                    b.HasKey("GmailAccountId", "GmailMessageId");
+                    b.HasKey("TrackedGmailMessageId");
 
                     b.ToTable("ScheduledCleanups");
-                });
-
-            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.SenderEngagementDaily", b =>
-                {
-                    b.Property<Guid>("GmailAccountId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("SenderEmailAddress")
-                        .HasColumnType("text");
-
-                    b.Property<DateOnly>("ReceivedDay")
-                        .HasColumnType("date");
-
-                    b.Property<int>("EvaluatedMessagesCount")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("MessagesIgnoredCount")
-                        .HasColumnType("integer");
-
-                    b.HasKey("GmailAccountId", "SenderEmailAddress", "ReceivedDay");
-
-                    b.HasIndex("GmailAccountId", "ReceivedDay");
-
-                    b.ToTable("SenderEngagementDailies", t =>
-                        {
-                            t.HasCheckConstraint("CK_SenderEngagementDaily_Counts", "\"EvaluatedMessagesCount\" >= 0 AND \"MessagesIgnoredCount\" >= 0 AND \"MessagesIgnoredCount\" <= \"EvaluatedMessagesCount\"");
-                        });
                 });
 
             modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.SenderRule", b =>
@@ -192,7 +166,8 @@ namespace Gmail_InboxManager.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("SenderEmailAddress")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
 
                     b.Property<int>("State")
                         .HasColumnType("integer");
@@ -207,40 +182,80 @@ namespace Gmail_InboxManager.Infrastructure.Persistence.Migrations
                     b.ToTable("SenderRules");
                 });
 
-            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.MessageClassification", b =>
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.TrackedGmailMessage", b =>
                 {
-                    b.HasOne("Gmail_InboxManager.Domain.Entities.GmailAccount", "GmailAccount")
-                        .WithMany()
-                        .HasForeignKey("GmailAccountId")
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GmailAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GmailMessageId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SenderAddress")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GmailAccountId", "GmailMessageId")
+                        .IsUnique();
+
+                    b.ToTable("TrackedGmailMessages");
+                });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.ClassificationWorkItem", b =>
+                {
+                    b.HasOne("Gmail_InboxManager.Domain.Entities.TrackedGmailMessage", "TrackedGmailMessage")
+                        .WithOne()
+                        .HasForeignKey("Gmail_InboxManager.Domain.Entities.ClassificationWorkItem", "TrackedGmailMessageId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("GmailAccount");
+                    b.Navigation("TrackedGmailMessage");
+                });
+
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.MessageClassification", b =>
+                {
+                    b.HasOne("Gmail_InboxManager.Domain.Entities.TrackedGmailMessage", "TrackedGmailMessage")
+                        .WithOne()
+                        .HasForeignKey("Gmail_InboxManager.Domain.Entities.MessageClassification", "TrackedGmailMessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("TrackedGmailMessage");
                 });
 
             modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.MessageEngagement", b =>
                 {
-                    b.HasOne("Gmail_InboxManager.Domain.Entities.GmailAccount", "GmailAccount")
-                        .WithMany()
-                        .HasForeignKey("GmailAccountId")
+                    b.HasOne("Gmail_InboxManager.Domain.Entities.TrackedGmailMessage", "TrackedGmailMessage")
+                        .WithOne()
+                        .HasForeignKey("Gmail_InboxManager.Domain.Entities.MessageEngagement", "TrackedGmailMessageId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("GmailAccount");
+                    b.Navigation("TrackedGmailMessage");
                 });
 
             modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.ScheduledCleanup", b =>
                 {
-                    b.HasOne("Gmail_InboxManager.Domain.Entities.GmailAccount", "GmailAccount")
-                        .WithMany()
-                        .HasForeignKey("GmailAccountId")
+                    b.HasOne("Gmail_InboxManager.Domain.Entities.TrackedGmailMessage", "TrackedGmailMessage")
+                        .WithOne()
+                        .HasForeignKey("Gmail_InboxManager.Domain.Entities.ScheduledCleanup", "TrackedGmailMessageId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("GmailAccount");
+                    b.Navigation("TrackedGmailMessage");
                 });
 
-            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.SenderEngagementDaily", b =>
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.SenderRule", b =>
                 {
                     b.HasOne("Gmail_InboxManager.Domain.Entities.GmailAccount", "GmailAccount")
                         .WithMany()
@@ -251,7 +266,7 @@ namespace Gmail_InboxManager.Infrastructure.Persistence.Migrations
                     b.Navigation("GmailAccount");
                 });
 
-            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.SenderRule", b =>
+            modelBuilder.Entity("Gmail_InboxManager.Domain.Entities.TrackedGmailMessage", b =>
                 {
                     b.HasOne("Gmail_InboxManager.Domain.Entities.GmailAccount", "GmailAccount")
                         .WithMany()

@@ -150,16 +150,19 @@ namespace Gmail_InboxManager.Application.Services
                     ? MessageEngagementState.Ignored
                     : MessageEngagementState.Pending;
 
-            return new MessageEngagement
+            var trackedMessage = new TrackedGmailMessage
             {
                 GmailAccountId = accountId,
                 GmailMessageId = message.Id,
                 SenderAddress = message.SenderAddress,
-                ReceivedAtUtc = message.ReceivedAtUtc,
-                EvaluateAfterUtc = evaluateAfterUtc,
-                ReadAtUtc = isUnread ? null : observedAtUtc,
+                ReceivedAtUtc = message.ReceivedAtUtc
+            };
+
+            return new MessageEngagement
+            {
                 EvaluatedAtUtc = state == MessageEngagementState.Pending ? null : observedAtUtc,
-                State = state
+                State = state,
+                TrackedGmailMessage = trackedMessage
             };
         }
     }

@@ -2,17 +2,13 @@
 {
     public enum SenderRuleType
     {
-        Unspecified,
         MoveToTrash,        // Move to trash
-        MarkAsRead,         // Mark as read when the message is received.
         ApplyLabel          // Assign a label to the message. Requires DestinationLabelId to be set.
     }
     public enum SenderRuleState
     {
         Suggested,          // Suggested by the system, but not yet accepted by the user.
-        Accepted,           // Accepted by the user, but not yet applied to the user's mailbox.
         Dismissed,          // Dismissed by the user, but not yet deleted.
-        Disabled,           // Disabled by the user.
         Applied             // Applied to user's mailbox.
     }
 

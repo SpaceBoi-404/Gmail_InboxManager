@@ -154,7 +154,7 @@ public static class GmailEndpoints
     public static IEndpointRouteBuilder MapInboxSyncTestEndpoint(
         this IEndpointRouteBuilder endpoints)
     {
-        //fetch("https://<api-host>/api/dev/inbox-sync/initialize?maxMessages=100&lookbackDays=30", {
+        //fetch("https://localhost:7202/api/dev/inbox-sync/initialize?maxMessages=100&lookbackDays=30", {
         //method: "POST",
         //    credentials: "include",
         //    headers: { "X-Requested-With": "XMLHttpRequest" }
