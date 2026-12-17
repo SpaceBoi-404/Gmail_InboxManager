@@ -53,17 +53,30 @@ public sealed class GmailService : IGmailService
         return new GmailMessage(messageId, subject, body);
     }
 
-    //public async string GetMessageContentAsync(Guid accountId, string messageId, CancellationToken cancellationToken = default)
-    //{
-    //    var tokenStoreKey = accountId.ToString("N");
-    //    var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(tokenStoreKey)
-    //        ?? throw new InvalidOperationException("Użytkownik nie jest autoryzowany.");
-    //    var service = CreateGmailClient(tokenStoreKey, token);
-    //    var messageRequest = service.Users.Messages.Get("me", messageId);
-    //    messageRequest.Format = UsersResource.MessagesResource.GetRequest.FormatEnum.Full;
-    //    var message = await messageRequest.ExecuteAsync(cancellationToken);
-    //    return DecodeBody(message);
-    //}
+    public async Task<string> GetMessageContentAsync(
+        Guid accountId,
+        string gmailMessageId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gmailMessageId);
+
+        var tokenStoreKey = accountId.ToString("N");
+        var token = await _oauth.Flow.DataStore.GetAsync<TokenResponse>(tokenStoreKey)
+            ?? throw new InvalidOperationException("Użytkownik nie jest autoryzowany.");
+
+        var service = CreateGmailClient(tokenStoreKey, token);
+        var messageRequest = service.Users.Messages.Get("me", gmailMessageId);
+        messageRequest.Format = UsersResource.MessagesResource.GetRequest.FormatEnum.Full;
+
+        var message = await messageRequest.ExecuteAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(message.Id))
+            throw new InvalidDataException("Gmail zwrócił wiadomość bez ID.");
+
+        var subject = GetHeaderValue(message, "Subject") ?? "(Brak tematu)";
+        var body = DecodeBody(message);
+
+        return $"Subject: {subject}{Environment.NewLine}{Environment.NewLine}{body}";
+    }
 
     public async Task<GmailHistoryBatch> GetChangesSinceAsync(Guid accountId, string startHistoryId, CancellationToken cancellationToken = default)
     {
